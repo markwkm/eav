@@ -1,0 +1,71 @@
+digraph EAV {
+    graph [bgcolor=transparent];
+
+    edge [color=white, arrowhead=none];
+    node [fontcolor=white, color=white];
+
+    Value [shape=diamond];
+    date_value [shape=ellipse];
+    boolean_value [shape=ellipse];
+    numeric_value [shape=ellipse];
+    text_value [shape=ellipse];
+
+    // this is for forcing dot to let us lay out the attributes of the entities
+    // and relations vertically below them
+    {
+        Value -> date_value -> boolean_value -> numeric_value -> text_value [color=invis];
+    }
+
+    // force the entities and relations to be in the same horizontal row
+    {
+        rank = same;
+        Entity [shape=box];
+        Value;
+        Attribute [shape=box];
+        rankdir=LR;
+    }
+
+    Entity -> Value;
+    Value -> Attribute;
+
+    customer_id1 [label=<<u>customer_id</u>> shape=ellipse];
+    person_id [label=<<u>person_id</u>> shape=ellipse];
+    email [shape=ellipse];
+
+    customer_id1 -> Entity;
+    person_id -> Entity;
+    email -> Entity;
+
+    date_value -> Value;
+    boolean_value -> Value;
+    numeric_value -> Value;
+    text_value -> Value;
+
+    customer_id2 [label=<<u>customer_id</u>> shape=ellipse];
+    attribute_name [label=<<u>attribute_name</u>> shape=ellipse];
+    value_type [shape=ellipse];
+
+    customer_id2 -> Attribute;
+    attribute_name -> Attribute;
+    value_type -> Attribute;
+
+    // the following set the row each attribute will be aligned to, based on
+    // how the various value entities were set up earlier
+    {
+        rank = same;
+        customer_id1 -> date_value -> customer_id2 [color=invis];
+        rankdir = LR;
+    }
+
+    {
+        rank = same;
+        person_id -> boolean_value -> attribute_name [color=invis];
+        rankdir = LR;
+    }
+
+    {
+        rank = same;
+        email -> numeric_value -> value_type [color=invis];
+        rankdir = LR;
+    }
+}

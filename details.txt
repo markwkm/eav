@@ -1,0 +1,8 @@
+This story focuses primarily on the performance effects to the database
+management system, PostgreSQL specifically.  I'll discuss and compare some
+attempts to work with the data model at the application level as opposed to
+staying withing the database.
+
+The story is intended to encourage database application developers to try to
+do as much as possible within the database, and to show that not all data
+models are created equal.  Unfortunately no single model solves all problems.

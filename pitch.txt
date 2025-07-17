@@ -1,0 +1,9 @@
+The EAV data model is considered by many database architects to be a commonly
+overused anti-pattern in database schema design.  It can be successful in
+limited sized datasets and by using advanced data transformation techniques.
+While the EAV data model is best avoided altogether, that doesn't help users
+who are already deep in its use.
+
+My background is in database systems performance and benchmarking.  I can
+address questions around data modeling and how to use a database management
+system.  I am also an active and Major Contributor to the PostgreSQL project.  

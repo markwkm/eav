@@ -1,0 +1,813 @@
+\title{An Adventure in Data Modeling}
+\subtitle{The Entity-Attribute-Value (EAV) Data Model}
+\author[Mark Wong]{
+  Mark Wong\\
+  \rule{0.25\textwidth}{0.5pt}\\
+  PostgreSQL\textsuperscript{\textregistered}
+      Major Contributor\\markwkm@postgresql.org\\
+  \rule{0.25\textwidth}{0.5pt}\\
+  \includegraphics[scale=.05]{edb_loop_color.png} EDB
+  Software Development Engineer\\mark.wong@enterprisedb.com
+}
+\institute[FOSSY]{FOSSY, Portland, Oregon}
+\date{2025 Aug 2}
+
+\usepackage{makecell}
+
+\begin{document}
+
+\setbeamercolor{background canvas}{bg=pgbaseblue}
+\frame{\titlepage}
+
+\setbeamertemplate{footline}[postgres body]
+
+\frame
+{
+  \frametitle{Agenda}
+
+  \begin{itemize}
+    \item Introduction
+    \item The story
+    \begin{itemize}
+      \item The original data model
+      \item Implementing the Entity-Attribute-Value (EAV)
+      \item Problems
+      \item Workarounds
+    \end{itemize}
+    \item Please ask questions at any time!
+  \end{itemize}
+
+  \note[item]{Hi.}
+}
+
+\frame
+{
+  \frametitle{Introduction}
+
+  \begin{itemize}
+    \item Employed by \includegraphics[scale=.05]{edb_loop_color.png} EDB\\
+          \url{https://enterprisedb.com}
+    \item PostgreSQL\textsuperscript{\textregistered} Major Contributor
+    \item Director at United States PostgreSQL\textsuperscript{\textregistered}
+          Association\\
+          \url{https://postgresql.us}
+    \item Portland PostgreSQL\textsuperscript{\textregistered} Users Group\\
+          \url{https://meetup.com/pdxpug/}
+  \end{itemize}
+
+  \note[item]{Here are just a few fun facts around my involvement with the
+              Postgres community.}
+  \note[item]{I'm currently a Software Development Engineer at EDB, a
+              company providing database management software, services and
+              support around Postgres.}
+  \note[item]{Part of my responsibilities is to be involved in Postgres
+              community.}
+}
+
+\frame
+{
+  \frametitle{Why am I here?}
+
+  Tell a PostgreSQL\textsuperscript{\textregistered} performance story around
+  the experiences with the evolution of the data model around a marketing
+  company's customer information, where there was stumbling along the way, and
+  how we carried on.
+
+  \begin{itemize}
+    \item Implementing the EAV data model (don't be hasty)
+    \item Living with the EAV data model
+    \item Share what was learned
+  \end{itemize}
+}
+
+\frame
+{
+  \frametitle{The customer's data}
+
+  The customers data includes customize information including a list of persons
+  and additional attributes:
+
+  \begin{itemize}
+    \item e-mail address
+    \item first name
+    \item last name
+    \item favorite database
+  \end{itemize}
+}
+
+\frame
+{
+  \frametitle{Once upon a time\ldots}
+
+  The original data model:
+
+  \begin{itemize}
+    \item Horizontally partitioned data by customer using table inheritance
+    \item 12+ child tables created per customer - only 1 table contained person
+          information
+    \item Exporting person information was fast and easy - this is the primary
+          benchmark
+  \end{itemize}
+}
+
+\frame[containsverbatim]
+{
+  \frametitle{Example: Exporting person information}
+
+  A commonly performed task is to create a CSV file:
+
+  \begin{table}
+    \begin{tabular}{| l | l | l | l |}
+      \hline
+      \textbf{email} & \textbf{first\_name} & \textbf{last\_name} &
+          \textbf{favorite\_dbms} \\
+      \hline
+      markwkm at postgresql.org & Mark & Wong & PostgreSQL \\
+      mark.wong at enterprisedb.com & Mark & Wong & WarehousePG \\
+      \hline
+    \end{tabular}
+  \end{table}
+
+  \begin{lstlisting}[language=SQL,showstringspaces=false]
+COPY persons_5432
+TO `persons-5432.csv' (FORMAT CSV);
+  \end{lstlisting}
+
+  \begin{center}
+    \rule{0.5\textwidth}{0.5pt}
+  \end{center}
+
+  A table with 1 million rows can be expected to complete within seconds.
+}
+
+\frame
+{
+  \frametitle{What was wrong?}
+
+  Other aspects of the system was under a lot of stress:
+
+  \begin{itemize}
+    \item Over 40,000 customers in the system - 
+    \item One million+ objects in the system (tables, indexes, etc.)
+    \item Hard to mine data i.e. generate reports
+    \item Hard to administer database system
+    \begin{itemize}
+      \item ALTER TABLE to add new attribute to track
+      \item Database backups
+    \end{itemize}
+  \end{itemize}
+}
+
+\frame
+{
+  \frametitle{Problems with simple data mining}
+
+  If simple queries can't run, complex queries definitely can't run:
+
+  \begin{itemize}
+    \item How many persons are being tracked?
+    \item Getting counts from the parent tables would need 40,000 locks, one
+          per child table
+    \item More complex queries would start adding tables to join, increasing
+          locks to be taken
+  \end{itemize}
+}
+
+\frame
+{
+  \frametitle{Problems with database backups}
+
+  Is an RPO (Recovery Point Objective) greater than a day ok?
+
+  \begin{itemize}
+    \item Backups with \texttt{pg\_dump} takes more than whole day
+    \item Less than 1 terabyte of data
+  \end{itemize}
+}
+
+\frame
+{
+  \huge
+  \begin{center}
+    Time to do something \textbf{drama}tic!
+  \end{center}
+}
+
+\frame
+{
+  \frametitle{Major design changes}
+
+  Highlights:
+
+  \begin{itemize}
+    \item Reduced the number of database objects by horizontally partitioning
+          into a fixed number of tables
+    \begin{itemize}
+      \item 40,000 partitions reduced down to 1,000
+      \item Approximately 1 GB of data per partition
+    \end{itemize}
+    \item Developed homegrown Python middleware layer between Web front-end
+          and database systems
+    \item Major database schema refactor: applied EAV data model to persons
+          information
+  \end{itemize}
+}
+
+\frame
+{
+  \textbf{Entity-attribute-value (EAV)} model is a data model to describe
+  entities where the number of attributes (properties, parameters) that can be
+  used to describe them is potentially vast, but the number that will actually
+  apply to a given entity is relatively modest.
+
+  \ldots
+
+  EAV is also known as object-attribute-value model, vertical database model
+  and open schema.
+
+  \begin{center}
+    \rule{0.5\textwidth}{0.5pt}
+  \end{center}
+
+  \url{https://en.wikipedia.org/wiki/Entity-attribute-value_model}
+}
+
+\frame
+{
+  \frametitle{EAV Entity-Relationship Diagram}
+
+  \begin{center}
+    \includegraphics[scale=.14]{eav-er-diagram.png}
+  \end{center}
+}
+
+%\frame
+%{
+%  \frametitle{EAV table descriptions}
+%
+%  Three tables make up the model:
+%  \begin{itemize}
+%    \item Entity: \textbf{member} table contains attributes that
+%    all members must have, e.g. email address
+%    \item Attribute: \textbf{field} table contains the custom
+%    attributes that users defines, e.g. favorite
+%    database management system
+%    \item Value: \textbf{member\_field} table contains the
+%    values for custom attributes defined in the
+%    field table
+%  \end{itemize}
+%}
+
+\frame
+{
+  \frametitle{What was known before rolling out EAV}
+
+  \begin{itemize}
+    \item Pros
+    \begin{itemize}
+      \item Still a simple three table model - even though previously 1 table
+      \item Can add attributes with DML statements instead of DDL statements
+      \begin{itemize}
+        \item Avoid \texttt{ALTER TABLE} statements - expensive heavy table
+              locks
+        \item Use \texttt{INSERT}, \texttt{UPDATE} or \texttt{DELETE} - lighter
+              finer grained row locks
+      \end{itemize}
+    \end{itemize}
+    \item Cons
+    \begin{itemize}
+      \item Data either need to be:
+      \begin{itemize}
+        \item queried differently
+        \item transformed somewhere (opted for this)
+      \end{itemize}
+      \item Data type checking more complex, either implemented by:
+      \begin{itemize}
+        \item multiple tables
+        \item multiple columns (opted for this)
+      \end{itemize}
+    \end{itemize}
+  \end{itemize}
+}
+
+%\frame
+%{
+%  \frametitle{Exporting member information from EAV model}
+%
+%  The middleware:
+%  \begin{itemize}
+%    \item Uses SQLAlchemy ORM to pull data
+%    and performs a data pivot
+%    \item Restricts API calls to return up to 500
+%    members per call
+%  \end{itemize}
+%}
+
+\frame
+{
+  \frametitle{The need to pivot data}
+
+  Using EAV pivoted the data from the original model:
+
+  \begin{table}
+    \begin{tabular}{| l | l | l |}
+      \hline
+      \textbf{email} & \textbf{attribute\_name} & \textbf{value} \\
+      \hline
+      markwkm at postgresql.org & first\_name & Mark \\
+      markwkm at postgresql.org & last\_name & Wong \\
+      markwkm at postgresql.org & favorite\_database & PostgreSQL \\
+      \hline
+    \end{tabular}
+  \end{table}
+
+  Need to pivot it back:
+
+  \begin{table}
+    \begin{tabular}{| l | l | l | l |}
+      \hline
+      \textbf{email} & \textbf{first\_name} & \textbf{last\_name} &
+          \textbf{favorite\_dbms} \\
+      \hline
+      markwkm at postgresql.org & Mark & Wong & PostgreSQL \\
+      \hline
+    \end{tabular}
+  \end{table}
+}
+
+\frame
+{
+  \huge That doesn't look so bad, right?
+}
+
+\frame
+{
+  \frametitle{Sample of table sizes}
+
+  Prefer looking at row counts as opposed to size of data for this analysis:
+
+  \begin{table}
+    \begin{tabular}{| l | l | l | l |}
+      \hline
+      \textbf{customer} & \textbf{entity} & \textbf{attribute} &
+          \textbf{value} \\
+      \hline
+      1 & 1,000,000 & 120 & 120,000,000 \\
+      2 & 2,000,000 & 50 & 100,000,000 \\
+      3 & 700,000 & 100 & 700,000 \\
+      \hline
+    \end{tabular}
+  \end{table}
+}
+
+\frame
+{
+  \huge How long it takes to export data?
+}
+
+\frame
+{
+  \huge
+  \begin{center}
+  This page was intentionally left blank.
+  \end{center}
+}
+
+\frame
+{
+  \huge All exports failed for the largest customers!
+}
+
+\frame
+{
+  \frametitle{Uh oh, what's going wrong?}
+
+  Some customer can't export their data anymore, something is taking too long:
+
+  \begin{itemize}
+    \item PostgreSQL\textsuperscript{\textregistered} statement timeouts?
+          Disable statement timeout?
+    \item Web server HTTP timeouts? Don't go through the Web server?
+    \item Network switches TCP/IP idle timeouts?
+    \item Get closer to the database server?
+  \end{itemize}
+}
+
+\frame
+{
+  \frametitle{Application developers please take note!}
+
+  Homegrown Python middleware layer was pivoting data:
+
+  \begin{table}
+    \begin{tabular}{| l | l | l | l | l |}
+      \hline
+      \textbf{customer} & \textbf{entity} & \textbf{attribute} &
+          \textbf{value} & \textbf{execution time} \\
+      \hline
+      1 & 1,000,000 & 120 & 120,000,000 & DNF \\
+      2 & 2,000,000 & 50 & 100,000,000 & DNF \\
+      3 & 700,000 & 100 & 700,000 & 4 hours \\
+      \hline
+    \end{tabular}
+  \end{table}
+
+  \begin{center}
+    \rule{0.5\textwidth}{0.5pt}
+  \end{center}
+
+  Did not finish!!!
+}
+
+\frame
+{
+  \frametitle{Where to start\ldots}
+
+  As a database person suspicious that homegrown code can pivot data faster
+  than a database management system:
+
+  \begin{itemize}
+    \item Have the database return pivoted data
+    \item Explore using the \textit{tablefunc} extension with the
+          \textit{crosstab()} data pivoting functions
+    \item \small
+          \url{https://www.postgresql.org/docs/current/static/tablefunc.html}
+  \end{itemize}
+}
+
+\frame[containsverbatim]
+{
+  \frametitle{Brief simpilified \textit{crosstab()} example}
+
+  \begin{lstlisting}[language=SQL,showstringspaces=false]
+SELECT email, first_name, last_name, favorate_dbms
+FROM entity LEFT OUTER JOIN
+     crosstab (<sql>) AS ct(person_id BIGINT,
+                            first_name TEXT,
+                            last_name TEXT,
+                            favorite_dbms TEXT)
+         ON entity.person_id = ct.person_id
+WHERE entity.customer_id = 5432;
+  \end{lstlisting}
+
+  \begin{center}
+    \rule{0.5\textwidth}{0.5pt}
+  \end{center}
+
+  Note: \texttt{<sql>} is the \texttt{SELECT} statement to retrieve data from
+  the EAV model.
+}
+
+%\frame
+%{
+%  \frametitle{crosstab(text source\_sql, text category\_sql)}
+%
+%Add table here
+%}
+
+%\frame
+%{
+%  \frametitle{Quick note on crosstab parameters}
+%
+%  \begin{itemize}
+%    \item \textit{source\_sql} retrieves values ordered by
+%    member and field column order; same
+%    as the sql parameter in the previous
+%    example
+%    \item \textit{category\_sql} retrieves fields in column
+%    order
+%  \end{itemize}
+%}
+
+%\frame[containsverbatim]
+%{
+%  \frametitle{Join pivoted values to \textbf{member} table}
+%
+%  \begin{lstlisting}[language=SQL]
+%SELECT email, first_name, last_name, favorate_dbms
+%FROM member
+%LEFT OUTER JOIN crosstab (
+%<source_sql>, <category_sql>
+%) AS ct(member_id BIGINT,
+%first_name TEXT,
+%last_name TEXT,
+%favorite_dbms TEXT)
+%ON member.member_id = ct.member_id
+%WHERE m.account_id = 5432
+%  \end{lstlisting}
+%}
+
+%\frame[containsverbatim]
+%{
+%  \frametitle{\textit{source\_sql} parameter}
+%
+%  \begin{lstlisting}[language=SQL]
+%SELECT member.member_id, field.field_id,
+%coalesce(member_field.text_value,
+%member_field.numeric_value::TEXT,
+%member_field.boolean_value::TEXT,
+%member_field.array_value::TEXT,
+%to_char(member_field.date_value,
+%'Mon DD, YYYY HH:MI:SS AM TZ'),
+%'') AS value
+%FROM member
+%JOIN field
+%ON member.account_id = field.account_id
+%LEFT OUTER JOIN member_field
+%ON member_field.field_id = field.field_id
+%AND member.member_id = member_field.member_id
+%WHERE member.account_id = 5432
+%  \end{lstlisting}
+%}
+
+\frame
+{
+  \huge Is \textit{crosstab()} a positive improvement?
+}
+
+\frame
+{
+  \frametitle{Results with \textit{crosstab()}}
+
+  \begin{table}
+    \begin{tabular}{| l | l | l | l | l | l |}
+      \hline
+      \textbf{customer} & \textbf{entity} & \textbf{attribute} &
+          \textbf{value} &
+          \makecell[l]{\textbf{EAV}\\\textbf{execution}\\\textbf{time}} &
+          \makecell[l]{\textbf{\textit{crosstab()}}\\
+                       \textbf{execution}\\\textbf{time}}
+          \\
+      \hline
+      1 & 1,000,000 & 120 & 120,000,000 & DNF & 22 minutes\\
+      2 & 2,000,000 & 50 & 100,000,000 & DNF & 17 minutes\\
+      3 & 700,000 & 100 & 700,000 & 4 hours & 10 minutes\\
+      \hline
+    \end{tabular}
+  \end{table}
+
+  \begin{center}
+    \rule{0.5\textwidth}{0.5pt}
+  \end{center}
+
+  Yay! Much Faster!
+}
+
+\frame
+{
+  \frametitle{Business as usual, for now\ldots}
+
+  There are some trade-offs:
+
+  \begin{itemize}
+    \item ORMs do not natively abstract the database pivoting data (is this
+          still true in 2025?)
+    \item Small exports (in the 100's) now take a little longer
+    \item Overall still slower than the original data model
+  \end{itemize}
+}
+
+\frame
+{
+  \frametitle{Not all obstacles have been removed}
+
+  After more testing, problems with EAV not fully addressed:
+
+  \begin{itemize}
+    \item \textit{crosstab()} will fail with any customers with between 5 to 10
+          million persons
+    \item Importing person data already facing similar performance challenges
+  \end{itemize}
+
+  \begin{center}
+    \rule{0.5\textwidth}{0.5pt}
+  \end{center}
+
+  We still need to do better!
+}
+
+%\frame
+%{
+%What can we do?
+%}
+
+%\frame
+%{
+%Time to explore other data models
+%}
+
+\frame
+{
+  \huge Biggest question at this juncture: \textbf{What if we remove this data
+  from the PostgreSQL\textsuperscript{\textregistered}?}
+}
+
+\frame
+{
+  \huge Ok, I guess we can prototype another data model\dots \textbf{in
+  PostgreSQL\textsuperscript{\textregistered}}!
+}
+
+\frame
+{
+  \frametitle{Exploring a non-relational data model}
+
+  Try a key/value store:
+
+  \begin{itemize}
+    \item Use the PostgreSQL\textsuperscript{\textregistered} \textit{hstore}
+          extension to proof a solution
+    \begin{itemize}
+      \item This extension implements the \textit{hstore} data type for storing
+            sets of key/value pairs within a single
+            PostgreSQL\textsuperscript{\textregistered} value.
+      \item This can be useful in various scenarios, such as rows with many
+            attributes that are rarely examined, or semi-structured data.
+      \item Keys and values are simply text strings.
+    \end{itemize}
+    \item \url{https://www.postgresql.org/docs/current/hstore.html}
+  \end{itemize}
+}
+
+\frame
+{
+  \frametitle{Cons to \textit{hstore} data type}
+
+  Noted before diving in:
+
+  \begin{itemize}
+    \item No strict types; everything is a string
+    \item No referential integrity constraints
+    \item Native support varies in higher level database connectivity libraries
+  \end{itemize}
+}
+
+\frame
+{
+  \frametitle{This is \textit{hstore}}
+
+  Put the person's attribute values back into the \textbf{entity} table as the
+  \textit{hstore} column field. The \underline{key} in \underline{field}'s
+  key/value pair is the field name.
+
+  \begin{table}
+    \begin{tabular}{| l | l | l | l |}
+      \hline
+      \textbf{email} & \textbf{hstore} \\
+      \hline
+      markwkm at postgresql.org &
+          \makecell[l]{``first\_name'' => ``Mark'', \\
+                       ``last\_name'' => ``Wong'', \\
+                       ``favorite\_database'' => ``PostgreSQL''} \\
+      \hline
+    \end{tabular}
+  \end{table}
+}
+
+\frame[containsverbatim]
+{
+  \frametitle{Example converting EAV to \textit{hstore}}
+
+  \begin{lstlisting}[language=SQL,showstringspaces=false,basicstyle=\footnotesize]
+WITH u AS (
+    WITH t AS (
+        SELECT person_id, value.attribute_name,
+        CASE WHEN value_type = `text' THEN text_value
+             WHEN value_type = `numeric' THEN numeric_value::TEXT
+             WHEN value_type = `boolean' THEN boolean_value::TEXT
+             WHEN value_type = `date' THEN date_value::TEXT
+             ELSE NULL END AS value
+        FROM value, attribute
+        WHERE value.attribute_name = attribute.attribute_name
+    )
+    SELECT person_id,
+           string_agg(hstore(attribute_name, value)::TEXT, `,')::HSTORE AS hst
+    FROM t GROUP BY member_id
+)
+UPDATE entity
+SET attributes = hst
+FROM u
+WHERE u.person_id = member.person_id;
+  \end{lstlisting}
+}
+
+\frame[containsverbatim]
+{
+  \frametitle{Exporting person information with \textit{hstore}}
+
+  \begin{lstlisting}[language=SQL,showstringspaces=false,basicstyle=\small]
+COPY (
+    SELECT email,
+           attributes -> `name_first' AS first_name,
+           attributes -> `name_last' AS last_name,
+           attributes -> `favorite_dbms' AS favorite_dbms
+    FROM entity
+    WHERE customer_id = 5432
+) TO `entity-5432.csv' (FORMAT CSV);
+  \end{lstlisting}
+}
+
+\frame
+{
+  \huge How fast is exporting person information with \textit{hstore}?
+}
+
+\frame
+{
+  \frametitle{Exporting member information is pretty fast}
+
+  \begin{table}
+    \begin{tabular}{| l | l | l | l | l | l | l |}
+      \hline
+      \textbf{customer} & \textbf{persons} & \textbf{fields} &
+          \textbf{values} &
+          \makecell[l]{\textbf{EAV}\\\textbf{execution}\\\textbf{time}} &
+          \makecell[l]{\textbf{\textit{crosstab()}}\\\textbf{execution}\\\textbf{time}}
+          &
+          \makecell[l]{\textbf{\textit{hstore}}\\\textbf{execution}\\\textbf{time}}
+          \\
+      \hline
+      3 & 700,000 & 100 & 700,000 & 4 hours & 10 minutes & 15 seconds \\
+      \hline
+    \end{tabular}
+  \end{table}
+
+  \begin{center}
+    \rule{0.5\textwidth}{0.5pt}
+  \end{center}
+
+  Sorry, didn't time the other accounts...  But now near the original export
+  times!
+}
+
+%\frame
+%{
+%  \frametitle{Changes in disk space utilization}
+%
+%  For just one of our partitions:
+%  \begin{itemize}
+%    \item Before:
+%    \begin{itemize}
+%      \item \textbf{member} table; 1,008,330 rows; 334 MB
+%      \item \textbf{member\_field} table; 6,360,749 rows; 843 MB
+%    \end{itemize}
+%    \item After
+%    \begin{itemize}
+%      \item \textbf{member} table size 505 MB
+%      \item Net change: -672 MB, 43\% reduction in disk
+%      space consumption (includes indexes)
+%    \end{itemize}
+%  \end{itemize}
+%}
+
+%\frame
+%{
+%  Are we done yet?
+%}
+
+\frame
+{
+  \frametitle{Lessons learned}
+
+  \begin{itemize}
+    \item Please try not to use the EAV data model - retrieving and inserting
+          data is inefficient and performs poorly with under 1 million rows
+    \item Do large data transformations in the database - Python code
+          performance issues begins when pivoting millions+ of rows
+    \item EAV increased on-disk usage by about 50\% - will vary by number of
+          attributes
+    \item If the EAV data model is already in use there are options to help get
+          by:
+    \begin{itemize}
+      \item \textit{tablefunc} extension with the \textit{crosstab()} data
+            pivoting functions will help into millions of rows - in minutes
+      \item \textit{hstore} data transformation can be done on-the-fly in
+            seconds
+    \end{itemize}
+    \item JSON was not yet a native data type in PostgreSQL\textsuperscript{\textregistered} at the time of this
+          adventure - similar experience expected as with \textit{hstore}
+  \end{itemize}
+}
+
+\frame
+{
+  \begin{center}
+    \Huge Thank you!\\
+    \rule{0.25\textwidth}{0.5pt}
+  \end{center}
+
+  \begin{center}
+  Mark Wong\\
+  PostgreSQL\textsuperscript{\textregistered} Major Contributor\\markwkm@postgresql.org\\
+    \rule{0.25\textwidth}{0.5pt}
+  \end{center}
+
+  \begin{center}
+  \includegraphics[scale=.05]{edb_loop_color.png} EDB
+  Software Development Engineer\\mark.wong@enterprisedb.com
+  \end{center}
+
+  \note[item]{This is a note.}
+}
+
+\end{document}

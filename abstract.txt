@@ -1,0 +1,14 @@
+This is a tale about one company's experience with a database schema design
+refactor to use the Entity-Attribute-Value (EAV) data model on its members. I
+will describe the original data model and why there was a need to move to a new
+data model, which the EAV was chosen for.  This decision was made without
+realizing that the EAV data model is considered an anti-pattern for relational
+data modeling.  There was some stumbling along the way but the company
+recovered and succeeded in implementing the EAV data model with some on-the-fly
+data transformation.  The moral of the story really is to not use the EAV data
+model, but changing the data models is not always trivial.   Hopefully this
+story can still help make the EAV data model bearable for the short term.
+
+* 2025 FOSSY 
+* 2022 SCaLE https://www.socallinuxexpo.org/scale/19x/presentations/adventure-data-modeling
+* 2014 PGCon https://www.pgcon.org/2014/schedule/events/638.en.html

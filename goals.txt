@@ -1,0 +1,1 @@
+Attendees will understand the importance of testing data models not just with real data, but with appropriately sized data to understand whether a data model works for their application, and that there could be more than one way to use a data model.
