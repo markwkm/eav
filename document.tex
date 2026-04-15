@@ -2,90 +2,103 @@
 \subtitle{The Entity-Attribute-Value (EAV) Data Model}
 \author[Mark Wong]{
   Mark Wong\\
-  \rule{0.25\textwidth}{0.5pt}\\
-  PostgreSQL\textsuperscript{\textregistered}
-      Major Contributor\\markwkm@postgresql.org\\
-  \rule{0.25\textwidth}{0.5pt}\\
-  \includegraphics[scale=.05]{edb_loop_color.png} EDB
-  Software Development Engineer\\mark.wong@enterprisedb.com
+  PostgreSQL\textsuperscript{\textregistered} Major Contributor\\
+  markwkm@postgresql.org
 }
-\institute[FOSSY]{FOSSY, Portland, Oregon}
-\date{2025 Aug 2}
+\institute[HOW 2026]{}
+\date[2026 April 26-28]{}
 
 \usepackage{makecell}
+\usepackage[UTF8]{ctex}
+\usepackage{tikz}
+\usepackage{fontspec}
+
+\setmainfont[BoldFont = {WesFYW03-Bold}, ItalicFont = {WesFYW03-Bold}]{WesFYW03-Regular}
+\setsansfont[BoldFont = {WesFYW03-Bold}, ItalicFont = {WesFYW03-Bold}]{WesFYW03-Regular}
+\setmonofont[BoldFont = {WesFYW03-Bold}, ItalicFont = {WesFYW03-Bold}]{WesFYW03-Regular}
 
 \begin{document}
 
-\setbeamercolor{background canvas}{bg=pgbaseblue}
-\frame{\titlepage}
+\setbeamercolor{background canvas}{bg=how2026}
+\frame{
+  \begin{tikzpicture}[remember picture,overlay]
+     \node[opacity=1] at (current page.center) {
+       \includegraphics[width=\paperwidth,height=\paperheight]{how2026-ppt-template-EN-title.png}
+     };
+  \end{tikzpicture}
+
+  \titlepage
+}
 
 \setbeamertemplate{footline}[postgres body]
 
 \frame
 {
-  \frametitle{Agenda}
-
-  \begin{itemize}
-    \item Introduction
-    \item The story
-    \begin{itemize}
-      \item The original data model
-      \item Implementing the Entity-Attribute-Value (EAV)
-      \item Problems
-      \item Workarounds
-    \end{itemize}
-    \item Please ask questions at any time!
-  \end{itemize}
-
-  \note[item]{Hi.}
-}
-
-\frame
-{
   \frametitle{Introduction}
 
+  This is a PostgreSQL\textsuperscript{\textregistered} performance story
+  around the experiences with the evolution of the data model around a
+  marketing company's customer information, where there was stumbling along the
+  way, and how we carried on.
+
+  \vspace{.5cm}
+
+  Main points:
   \begin{itemize}
-    \item Employed by \includegraphics[scale=.05]{edb_loop_color.png} EDB\\
-          \url{https://enterprisedb.com}
-    \item PostgreSQL\textsuperscript{\textregistered} Major Contributor
-    \item Director at United States PostgreSQL\textsuperscript{\textregistered}
-          Association\\
-          \url{https://postgresql.us}
-    \item Portland PostgreSQL\textsuperscript{\textregistered} Users Group\\
-          \url{https://meetup.com/pdxpug/}
-  \end{itemize}
-
-  \note[item]{Here are just a few fun facts around my involvement with the
-              Postgres community.}
-  \note[item]{I'm currently a Software Development Engineer at EDB, a
-              company providing database management software, services and
-              support around Postgres.}
-  \note[item]{Part of my responsibilities is to be involved in Postgres
-              community.}
-}
-
-\frame
-{
-  \frametitle{Why am I here?}
-
-  Tell a PostgreSQL\textsuperscript{\textregistered} performance story around
-  the experiences with the evolution of the data model around a marketing
-  company's customer information, where there was stumbling along the way, and
-  how we carried on.
-
-  \begin{itemize}
-    \item Implementing the EAV data model (don't be hasty)
-    \item Living with the EAV data model
-    \item Share what was learned
+    \item Performance testing data models is important
+    \item Please don't use the EAV data model because it's an anti-pattern
+    \item Is is possible to survive with the EAV data model
+    \item There is not a single best solution
   \end{itemize}
 }
 
+%\frame
+%{
+%  \frametitle{Agenda}
+%
+%  \begin{itemize}
+%    \item Introduction
+%    \item The story
+%    \begin{itemize}
+%      \item The original data model
+%      \item Implementing the Entity-Attribute-Value (EAV)
+%      \item Problems
+%      \item Workarounds
+%    \end{itemize}
+%    \item Please ask questions at any time!
+%  \end{itemize}
+%
+%  \note[item]{Hi.}
+%}
+
+%\frame
+%{
+%  \frametitle{Introduction}
+%
+%  \begin{itemize}
+%    \item PostgreSQL\textsuperscript{\textregistered} Major Contributor
+%    \item Director at United States PostgreSQL\textsuperscript{\textregistered}
+%          Association\\
+%          \url{https://postgresql.us}
+%    \item Portland PostgreSQL\textsuperscript{\textregistered} Users Group\\
+%          \url{https://meetup.com/pdxpug/}
+%  \end{itemize}
+%
+%  \note[item]{Here are just a few fun facts around my involvement with the
+%              Postgres community.}
+%  \note[item]{I'm currently a Software Development Engineer at EDB, a
+%              company providing database management software, services and
+%              support around Postgres.}
+%  \note[item]{Part of my responsibilities is to be involved in Postgres
+%              community.}
+%}
+
 \frame
 {
-  \frametitle{The customer's data}
+  \frametitle{About the Company}
 
-  The customers data includes customize information including a list of persons
-  and additional attributes:
+  The Company is a marketing company.  They help their customers track data
+  about their clients.  This is what they track:
 
   \begin{itemize}
     \item e-mail address
@@ -97,22 +110,23 @@
 
 \frame
 {
-  \frametitle{Once upon a time\ldots}
+  \frametitle{Once upon a time\ldots (circa 2010)}
 
-  The original data model:
+  The original data model for thousands of customers that tracked up to
+  millions of clients:
 
   \begin{itemize}
     \item Horizontally partitioned data by customer using table inheritance
-    \item 12+ child tables created per customer - only 1 table contained person
-          information
-    \item Exporting person information was fast and easy - this is the primary
+    \item 12+ child tables created per customer - only 1 table contained client
+          details
+    \item Exporting client information was fast and easy - this is the primary
           benchmark
   \end{itemize}
 }
 
 \frame[containsverbatim]
 {
-  \frametitle{Example: Exporting person information}
+  \frametitle{Example: Exporting Customer 5432's Client data}
 
   A commonly performed task is to create a CSV file:
 
@@ -122,8 +136,8 @@
       \textbf{email} & \textbf{first\_name} & \textbf{last\_name} &
           \textbf{favorite\_dbms} \\
       \hline
-      markwkm at postgresql.org & Mark & Wong & PostgreSQL \\
-      mark.wong at enterprisedb.com & Mark & Wong & WarehousePG \\
+      mark@osdl.org & Mark & Wong & PostgreSQL \\
+      markwkm@postgresql.org & Mark & Wong & PostgreSQL \\
       \hline
     \end{tabular}
   \end{table}
@@ -144,15 +158,16 @@ TO `persons-5432.csv' (FORMAT CSV);
 {
   \frametitle{What was wrong?}
 
-  Other aspects of the system was under a lot of stress:
+  Other aspects of the system were under a lot of stress because the Company
+  has over 40,000 customers:
 
   \begin{itemize}
-    \item Over 40,000 customers in the system - 
-    \item One million+ objects in the system (tables, indexes, etc.)
-    \item Hard to mine data i.e. generate reports
+    \item One million+ objects in the system catalogs (e.g. tables, indexes,
+          etc.)
+    \item Hard to mine data (i.e. generate reports)
     \item Hard to administer database system
     \begin{itemize}
-      \item ALTER TABLE to add new attribute to track
+      \item Require \texttt{ALTER TABLE} to add new client attribute
       \item Database backups
     \end{itemize}
   \end{itemize}
@@ -162,14 +177,13 @@ TO `persons-5432.csv' (FORMAT CSV);
 {
   \frametitle{Problems with simple data mining}
 
-  If simple queries can't run, complex queries definitely can't run:
+  If simple queries cannot run, complex queries definitely cannot run.  Try to
+  answer the question: How many clients are being tracked?
 
   \begin{itemize}
-    \item How many persons are being tracked?
-    \item Getting counts from the parent tables would need 40,000 locks, one
-          per child table
-    \item More complex queries would start adding tables to join, increasing
-          locks to be taken
+    \item Querying the parent table needs 40,000 locks, one per child table
+    \item Complex queries joins multiple tables, multiplying the locks to be
+          taken
   \end{itemize}
 }
 
@@ -177,7 +191,7 @@ TO `persons-5432.csv' (FORMAT CSV);
 {
   \frametitle{Problems with database backups}
 
-  Is an RPO (Recovery Point Objective) greater than a day ok?
+  Is an RPO (Recovery Point Objective) greater than a day acceptable?
 
   \begin{itemize}
     \item Backups with \texttt{pg\_dump} takes more than whole day
@@ -187,6 +201,12 @@ TO `persons-5432.csv' (FORMAT CSV);
 
 \frame
 {
+  \begin{tikzpicture}[remember picture,overlay]
+     \node[opacity=1] at (current page.center) {
+       \includegraphics[width=\paperwidth,height=\paperheight]{how2026-ppt-template-EN-chapter.png}
+     };
+  \end{tikzpicture}
+
   \huge
   \begin{center}
     Time to do something \textbf{drama}tic!
@@ -195,9 +215,7 @@ TO `persons-5432.csv' (FORMAT CSV);
 
 \frame
 {
-  \frametitle{Major design changes}
-
-  Highlights:
+  \frametitle{Significant data model changes}
 
   \begin{itemize}
     \item Reduced the number of database objects by horizontally partitioning
@@ -208,8 +226,7 @@ TO `persons-5432.csv' (FORMAT CSV);
     \end{itemize}
     \item Developed homegrown Python middleware layer between Web front-end
           and database systems
-    \item Major database schema refactor: applied EAV data model to persons
-          information
+    \item Database schema refactor: applied EAV data model to client table
   \end{itemize}
 }
 
@@ -225,11 +242,11 @@ TO `persons-5432.csv' (FORMAT CSV);
   EAV is also known as object-attribute-value model, vertical database model
   and open schema.
 
-  \begin{center}
-    \rule{0.5\textwidth}{0.5pt}
-  \end{center}
-
-  \url{https://en.wikipedia.org/wiki/Entity-attribute-value_model}
+%  \begin{center}
+%    \rule{0.5\textwidth}{0.5pt}
+%  \end{center}
+%
+%  \url{https://en.wikipedia.org/wiki/Entity-attribute-value_model}
 }
 
 \frame
@@ -237,7 +254,7 @@ TO `persons-5432.csv' (FORMAT CSV);
   \frametitle{EAV Entity-Relationship Diagram}
 
   \begin{center}
-    \includegraphics[scale=.14]{eav-er-diagram.png}
+    \includegraphics[scale=.12]{eav-er-diagram.png}
   \end{center}
 }
 
@@ -265,13 +282,14 @@ TO `persons-5432.csv' (FORMAT CSV);
   \begin{itemize}
     \item Pros
     \begin{itemize}
-      \item Still a simple three table model - even though previously 1 table
-      \item Can add attributes with DML statements instead of DDL statements
+      \item Relatively simple three table model compared to the previous single
+            table
+      \item Add attributes with DML statements instead of DDL statements
       \begin{itemize}
-        \item Avoid \texttt{ALTER TABLE} statements - expensive heavy table
-              locks
-        \item Use \texttt{INSERT}, \texttt{UPDATE} or \texttt{DELETE} - lighter
-              finer grained row locks
+        \item Avoid \texttt{ALTER TABLE} statements (i.e. expensive heavy table
+              locks)
+        \item Use \texttt{INSERT}, \texttt{UPDATE} or \texttt{DELETE} (i.e.
+              less expensive row locks)
       \end{itemize}
     \end{itemize}
     \item Cons
@@ -279,7 +297,7 @@ TO `persons-5432.csv' (FORMAT CSV);
       \item Data either need to be:
       \begin{itemize}
         \item queried differently
-        \item transformed somewhere (opted for this)
+        \item transformed somewhere (opted for this with Python middleware)
       \end{itemize}
       \item Data type checking more complex, either implemented by:
       \begin{itemize}
@@ -305,18 +323,18 @@ TO `persons-5432.csv' (FORMAT CSV);
 
 \frame
 {
-  \frametitle{The need to pivot data}
+  \frametitle{Data pivot now required}
 
-  Using EAV pivoted the data from the original model:
+  EAV queries present data differently:
 
   \begin{table}
     \begin{tabular}{| l | l | l |}
       \hline
       \textbf{email} & \textbf{attribute\_name} & \textbf{value} \\
       \hline
-      markwkm at postgresql.org & first\_name & Mark \\
-      markwkm at postgresql.org & last\_name & Wong \\
-      markwkm at postgresql.org & favorite\_database & PostgreSQL \\
+      markwkm@postgresql.org & first\_name & Mark \\
+      markwkm@postgresql.org & last\_name & Wong \\
+      markwkm@postgresql.org & favorite\_database & PostgreSQL \\
       \hline
     \end{tabular}
   \end{table}
@@ -329,7 +347,7 @@ TO `persons-5432.csv' (FORMAT CSV);
       \textbf{email} & \textbf{first\_name} & \textbf{last\_name} &
           \textbf{favorite\_dbms} \\
       \hline
-      markwkm at postgresql.org & Mark & Wong & PostgreSQL \\
+      markwkm@postgresql.org & Mark & Wong & PostgreSQL \\
       \hline
     \end{tabular}
   \end{table}
@@ -337,17 +355,34 @@ TO `persons-5432.csv' (FORMAT CSV);
 
 \frame
 {
+  \begin{tikzpicture}[remember picture,overlay]
+     \node[opacity=1] at (current page.center) {
+       \includegraphics[width=\paperwidth,height=\paperheight]{how2026-ppt-template-EN-chapter.png}
+     };
+  \end{tikzpicture}
+
   \huge That doesn't look so bad, right?
 }
 
 \frame
 {
-  \frametitle{Sample of table sizes}
+  \begin{tikzpicture}[remember picture,overlay]
+     \node[opacity=1] at (current page.center) {
+       \includegraphics[width=\paperwidth,height=\paperheight]{how2026-ppt-template-EN-chapter.png}
+     };
+  \end{tikzpicture}
 
-  Prefer looking at row counts as opposed to size of data for this analysis:
+  \huge Let's now look at the performance.
+}
+
+\frame
+{
+  \frametitle{Top 3 largest customers}
+
+  Row counts, as opposed to size of data, are the significant factor:
 
   \begin{table}
-    \begin{tabular}{| l | l | l | l |}
+    \begin{tabular}{| r | r | r | r |}
       \hline
       \textbf{customer} & \textbf{entity} & \textbf{attribute} &
           \textbf{value} \\
@@ -362,12 +397,24 @@ TO `persons-5432.csv' (FORMAT CSV);
 
 \frame
 {
+  \begin{tikzpicture}[remember picture,overlay]
+     \node[opacity=1] at (current page.center) {
+       \includegraphics[width=\paperwidth,height=\paperheight]{how2026-ppt-template-EN-chapter.png}
+     };
+  \end{tikzpicture}
+
   \huge How long it takes to export data?
 }
 
 \frame
 {
-  \huge
+  \begin{tikzpicture}[remember picture,overlay]
+     \node[opacity=1] at (current page.center) {
+       \includegraphics[width=\paperwidth,height=\paperheight]{how2026-ppt-template-EN-chapter.png}
+     };
+  \end{tikzpicture}
+
+  \Large
   \begin{center}
   This page was intentionally left blank.
   \end{center}
@@ -375,21 +422,25 @@ TO `persons-5432.csv' (FORMAT CSV);
 
 \frame
 {
-  \huge All exports failed for the largest customers!
+  \begin{tikzpicture}[remember picture,overlay]
+     \node[opacity=1] at (current page.center) {
+       \includegraphics[width=\paperwidth,height=\paperheight]{how2026-ppt-template-EN-chapter.png}
+     };
+  \end{tikzpicture}
+
+  \Large All exports failed for the largest customers!
 }
 
 \frame
 {
   \frametitle{Uh oh, what's going wrong?}
 
-  Some customer can't export their data anymore, something is taking too long:
+  Customers can't export their data anymore.  What is taking so long?
 
   \begin{itemize}
-    \item PostgreSQL\textsuperscript{\textregistered} statement timeouts?
-          Disable statement timeout?
-    \item Web server HTTP timeouts? Don't go through the Web server?
-    \item Network switches TCP/IP idle timeouts?
-    \item Get closer to the database server?
+    \item PostgreSQL\textsuperscript{\textregistered} statement timeouts.
+    \item Web server HTTP timeouts.
+    \item Network switches TCP/IP idle timeouts.
   \end{itemize}
 }
 
@@ -400,7 +451,7 @@ TO `persons-5432.csv' (FORMAT CSV);
   Homegrown Python middleware layer was pivoting data:
 
   \begin{table}
-    \begin{tabular}{| l | l | l | l | l |}
+    \begin{tabular}{| r | r | r | r | l |}
       \hline
       \textbf{customer} & \textbf{entity} & \textbf{attribute} &
           \textbf{value} & \textbf{execution time} \\
@@ -416,28 +467,49 @@ TO `persons-5432.csv' (FORMAT CSV);
     \rule{0.5\textwidth}{0.5pt}
   \end{center}
 
-  Did not finish!!!
+  Glossary: \textbf{D}id \textbf{N}ot \textbf{F}inish
 }
 
 \frame
 {
-  \frametitle{Where to start\ldots}
+  \begin{tikzpicture}[remember picture,overlay]
+     \node[opacity=1] at (current page.center) {
+       \includegraphics[width=\paperwidth,height=\paperheight]{how2026-ppt-template-EN-chapter.png}
+     };
+  \end{tikzpicture}
 
-  As a database person suspicious that homegrown code can pivot data faster
-  than a database management system:
+  \huge
+  \begin{center}
+    Crisis Management
+  \end{center}
+
+  \vspace{.5cm}
+
+  \begin{center}
+    \large There is no going back.
+  \end{center}
+}
+
+\frame
+{
+  \frametitle{Let databases do what they are good at}
+
+  A RDBMS pivots large volumes of data significantly faster than custom Python
+  code:
 
   \begin{itemize}
     \item Have the database return pivoted data
-    \item Explore using the \textit{tablefunc} extension with the
-          \textit{crosstab()} data pivoting functions
+    \item Use the \textit{crosstab()} data pivoting functions provided by 
+          PostgreSQL \textit{tablefunc} extension
     \item \small
+          \includegraphics[scale=.2]{qr-tablefunc.png}
           \url{https://www.postgresql.org/docs/current/static/tablefunc.html}
   \end{itemize}
 }
 
 \frame[containsverbatim]
 {
-  \frametitle{Brief simpilified \textit{crosstab()} example}
+  \frametitle{Simpilified \textit{crosstab()} example}
 
   \begin{lstlisting}[language=SQL,showstringspaces=false]
 SELECT email, first_name, last_name, favorate_dbms
@@ -522,6 +594,12 @@ WHERE entity.customer_id = 5432;
 
 \frame
 {
+  \begin{tikzpicture}[remember picture,overlay]
+     \node[opacity=1] at (current page.center) {
+       \includegraphics[width=\paperwidth,height=\paperheight]{how2026-ppt-template-EN-chapter.png}
+     };
+  \end{tikzpicture}
+
   \huge Is \textit{crosstab()} a positive improvement?
 }
 
@@ -529,8 +607,9 @@ WHERE entity.customer_id = 5432;
 {
   \frametitle{Results with \textit{crosstab()}}
 
+  \small
   \begin{table}
-    \begin{tabular}{| l | l | l | l | l | l |}
+    \begin{tabular}{| r | r | r | r | l | r |}
       \hline
       \textbf{customer} & \textbf{entity} & \textbf{attribute} &
           \textbf{value} &
@@ -555,13 +634,13 @@ WHERE entity.customer_id = 5432;
 
 \frame
 {
-  \frametitle{Business as usual, for now\ldots}
+  \frametitle{Business as usual, for the time being\ldots}
 
-  There are some trade-offs:
+  There are still some trade-offs:
 
   \begin{itemize}
     \item ORMs do not natively abstract the database pivoting data (is this
-          still true in 2025?)
+          still true in 2026?)
     \item Small exports (in the 100's) now take a little longer
     \item Overall still slower than the original data model
   \end{itemize}
@@ -574,9 +653,8 @@ WHERE entity.customer_id = 5432;
   After more testing, problems with EAV not fully addressed:
 
   \begin{itemize}
-    \item \textit{crosstab()} will fail with any customers with between 5 to 10
-          million persons
-    \item Importing person data already facing similar performance challenges
+    \item \textit{crosstab()} will fail with greather than 5 million customers
+    \item Importing customer data has similar this that have not been addressed
   \end{itemize}
 
   \begin{center}
@@ -598,14 +676,14 @@ WHERE entity.customer_id = 5432;
 
 \frame
 {
-  \huge Biggest question at this juncture: \textbf{What if we remove this data
-  from the PostgreSQL\textsuperscript{\textregistered}?}
+  \huge The Company asks: \textbf{What if we remove the client data from
+  PostgreSQL\textsuperscript{\textregistered}?}  (i.e. NoSQL)
 }
 
 \frame
 {
-  \huge Ok, I guess we can prototype another data model\dots \textbf{in
-  PostgreSQL\textsuperscript{\textregistered}}!
+  \huge We can prototype another data model in \ldots
+  \textbf{PostgreSQL\textsuperscript{\textregistered}}!
 }
 
 \frame
@@ -620,12 +698,13 @@ WHERE entity.customer_id = 5432;
     \begin{itemize}
       \item This extension implements the \textit{hstore} data type for storing
             sets of key/value pairs within a single
-            PostgreSQL\textsuperscript{\textregistered} value.
+            PostgreSQL\textsuperscript{\textregistered} column.
       \item This can be useful in various scenarios, such as rows with many
             attributes that are rarely examined, or semi-structured data.
       \item Keys and values are simply text strings.
     \end{itemize}
-    \item \url{https://www.postgresql.org/docs/current/hstore.html}
+    \item \includegraphics[scale=.2]{qr-hstore.png}
+          \url{https://www.postgresql.org/docs/current/hstore.html}
   \end{itemize}
 }
 
@@ -633,7 +712,7 @@ WHERE entity.customer_id = 5432;
 {
   \frametitle{Cons to \textit{hstore} data type}
 
-  Noted before diving in:
+  Noted trade-offs:
 
   \begin{itemize}
     \item No strict types; everything is a string
@@ -646,8 +725,8 @@ WHERE entity.customer_id = 5432;
 {
   \frametitle{This is \textit{hstore}}
 
-  Put the person's attribute values back into the \textbf{entity} table as the
-  \textit{hstore} column field. The \underline{key} in \underline{field}'s
+  Put the customers's attribute values back into the \textbf{entity} table as
+  the \textit{hstore} column field. The \underline{key} in \underline{field}'s
   key/value pair is the field name.
 
   \begin{table}
@@ -655,7 +734,7 @@ WHERE entity.customer_id = 5432;
       \hline
       \textbf{email} & \textbf{hstore} \\
       \hline
-      markwkm at postgresql.org &
+      markwkm@postgresql.org &
           \makecell[l]{``first\_name'' => ``Mark'', \\
                        ``last\_name'' => ``Wong'', \\
                        ``favorite\_database'' => ``PostgreSQL''} \\
@@ -693,7 +772,7 @@ WHERE u.person_id = member.person_id;
 
 \frame[containsverbatim]
 {
-  \frametitle{Exporting person information with \textit{hstore}}
+  \frametitle{Exporting client data with \textit{hstore}}
 
   \begin{lstlisting}[language=SQL,showstringspaces=false,basicstyle=\small]
 COPY (
@@ -714,10 +793,11 @@ COPY (
 
 \frame
 {
-  \frametitle{Exporting member information is pretty fast}
+  \frametitle{Exporting client data is pretty fast}
 
+  \small
   \begin{table}
-    \begin{tabular}{| l | l | l | l | l | l | l |}
+    \begin{tabular}{| r | r | r | r | r | r | r |}
       \hline
       \textbf{customer} & \textbf{persons} & \textbf{fields} &
           \textbf{values} &
@@ -770,11 +850,12 @@ COPY (
   \frametitle{Lessons learned}
 
   \begin{itemize}
-    \item Please try not to use the EAV data model - retrieving and inserting
-          data is inefficient and performs poorly with under 1 million rows
+    \item Please do not use the EAV data model - retrieving and inserting data
+          is inefficient and performs poorly with under 1 million rows
     \item Do large data transformations in the database - Python code
-          performance issues begins when pivoting millions+ of rows
-    \item EAV increased on-disk usage by about 50\% - will vary by number of
+          performance issues begins when pivoting hundreds of thousands+ of
+          rows
+    \item EAV increased on-disk usage by about 50\% - varies by number of
           attributes
     \item If the EAV data model is already in use there are options to help get
           by:
@@ -782,7 +863,7 @@ COPY (
       \item \textit{tablefunc} extension with the \textit{crosstab()} data
             pivoting functions will help into millions of rows - in minutes
       \item \textit{hstore} data transformation can be done on-the-fly in
-            seconds
+            seconds without \textit{crosstab()}
     \end{itemize}
     \item JSON was not yet a native data type in PostgreSQL\textsuperscript{\textregistered} at the time of this
           adventure - similar experience expected as with \textit{hstore}
@@ -791,20 +872,24 @@ COPY (
 
 \frame
 {
+  \begin{tikzpicture}[remember picture,overlay]
+     \node[opacity=1] at (current page.center) {
+       \includegraphics[width=\paperwidth,height=\paperheight]{how2026-ppt-template-EN-title.png}
+     };
+  \end{tikzpicture}
+
   \begin{center}
     \Huge Thank you!\\
+    谢谢!\\
     \rule{0.25\textwidth}{0.5pt}
   \end{center}
 
   \begin{center}
   Mark Wong\\
   PostgreSQL\textsuperscript{\textregistered} Major Contributor\\markwkm@postgresql.org\\
+  \vspace{.2cm}
+  \includegraphics[scale=.2]{qr-markwkm.png}\\
     \rule{0.25\textwidth}{0.5pt}
-  \end{center}
-
-  \begin{center}
-  \includegraphics[scale=.05]{edb_loop_color.png} EDB
-  Software Development Engineer\\mark.wong@enterprisedb.com
   \end{center}
 
   \note[item]{This is a note.}
